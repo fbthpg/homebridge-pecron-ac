@@ -53,11 +53,32 @@
         "description": "How often the plugin reads state from the device over the local network."
       },
       "cloudPollIntervalSeconds": {
-        "title": "Cloud poll interval (seconds)",
+        "title": "Cloud poll interval — idle (seconds)",
         "type": "number",
         "default": 600,
         "minimum": 65,
-        "description": "Used whenever status/control goes through the Pecron cloud (always on F5000LFP; otherwise when LAN reads fail). Default 600s = 10 minutes (~144 polls/day, comfortably under Pecron's ~1280/day limit). Toggling the switch costs one write plus one quick verification read, regardless of this setting."
+        "description": "Baseline cloud cadence used whenever status/control goes through the Pecron cloud (always on F5000LFP; otherwise when LAN reads fail) and nothing has changed recently. Default 600s = 10 minutes (~144 polls/day, comfortably under Pecron's ~1280/day limit). Toggling the switch costs one write plus one quick verification read, regardless of this setting."
+      },
+      "cloudFastPollSeconds": {
+        "title": "Cloud poll interval — active burst (seconds)",
+        "type": "number",
+        "default": 30,
+        "minimum": 5,
+        "description": "While observed state is changing (e.g. you toggled the AC in the Pecron app), the cloud is polled at this faster cadence so changes made outside HomeKit appear quickly. Lower = snappier device→HomeKit updates, slightly more API calls while active."
+      },
+      "cloudActiveWindowSeconds": {
+        "title": "Activity window (seconds)",
+        "type": "number",
+        "default": 300,
+        "minimum": 0,
+        "description": "How long the fast burst cadence is kept up after the last observed change before relaxing back to the idle interval. Default 300s = 5 minutes of quiet returns you to the quota-friendly baseline."
+      },
+      "toggleGraceSeconds": {
+        "title": "Toggle grace window (seconds)",
+        "type": "number",
+        "default": 90,
+        "minimum": 0,
+        "description": "After a successful toggle, status read-backs that contradict the new switch state are ignored for this long. If they keep contradicting anyway (3 times), the plugin stops mirroring the device-reported AC state entirely and follows its own writes — this is the self-heal for firmwares (like the F5000LFP) that report a bogus local/cloud AC-switch value." 
       },
       "removeCredentialsFromConfig": {
         "title": "Remove email/password from config after first run",

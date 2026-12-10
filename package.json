@@ -1,7 +1,7 @@
 {
   "name": "homebridge-pecron-ac",
   "displayName": "Pecron AC",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "Homebridge plugin exposing the AC output of a Pecron portable power station as a HomeKit switch, with battery level. Primary control is local-network (WiFi TCP port 6607); optional cloud fallback.",
   "keywords": [
     "homebridge-plugin",

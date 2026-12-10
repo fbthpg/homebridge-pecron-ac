@@ -3,6 +3,29 @@
 All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.2]
+
+### Added
+- **Adaptive burst cloud polling**: the device→HomeKit direction now updates
+  within seconds of changes made outside HomeKit (e.g. toggling the AC in the
+  Pecron app). While observed state is changing, the cloud is polled at
+  `cloudFastPollSeconds` (default 30s) for `cloudActiveWindowSeconds`
+  (default 5 min), then relaxes back to the idle `cloudPollIntervalSeconds`
+  cadence. Idle quota usage is unchanged.
+
+## [1.1.1]
+
+### Fixed
+- **HomeKit switch flipping itself back off after toggling**: status read-backs
+  that contradict the plugin's own successful writes are now ignored during a
+  grace window (`toggleGraceSeconds`, default 90s). If the device persistently
+  reports a bogus AC-switch state (F5000LFP-style firmware behaviour), the
+  plugin escalates after 3 contradictions and stops mirroring the reported
+  value, following its own writes instead.
+
+### Added
+- `toggleGraceSeconds` config option (also in the UI form).
+
 ## [1.1.0]
 
 ### Added

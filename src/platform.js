@@ -39,6 +39,10 @@ const PLATFORM_NAME = 'PecronAC';
 
 const DEFAULT_MODEL = 'F5000LFP';
 const LOW_BATTERY_THRESHOLD = 20;
+// How many read-backs may contradict our own successful writes before we stop
+// trusting the device's reported AC-switch state (some firmwares report a bogus
+// constant value for the local status DP while still honouring control writes).
+const READBACK_DISTRUST_THRESHOLD = 3;
 
 function clampNumber(value, min, max, fallback) {
   const n = Number(value);
@@ -84,7 +88,16 @@ class PecronACPlatform {
     this.configuredIp = String(this.config.ip || '').trim();
     this.pollIntervalMs = clampNumber(this.config.pollIntervalSeconds, 3, 3600, 15) * 1000;
     this.cloudPollIntervalMs = Math.max(65, clampNumber(this.config.cloudPollIntervalSeconds, 65, 3600, 600)) * 1000;
+    // Adaptive burst polling for the device->HomeKit direction: while observed
+    // state is changing (app toggles, charge level moves), poll the cloud at a
+    // fast cadence; once quiet for the activity window, relax back to baseline.
+    this.cloudFastPollMs = Math.max(5, clampNumber(this.config.cloudFastPollSeconds, 5, 3600, 30)) * 1000;
+    this.cloudActiveWindowMs = clampNumber(this.config.cloudActiveWindowSeconds, 0, 86400, 300) * 1000;
     this.cloudFallbackEnabled = this.config.cloudFallback !== false;
+    // Optimistic-toggle grace window (seconds): read-backs that disagree with a
+    // write we just successfully issued are ignored inside this window; repeated
+    // disagreement flips the plugin into "trust our own writes" mode.
+    this.toggleGraceSeconds = clampNumber(this.config.toggleGraceSeconds, 0, 3600, 90);
     // After first-run bootstrap the password lives in the encrypted credential
     // file; by default we then strip email/password from the Homebridge config.
     this.removeCredentialsFromConfig = this.config.removeCredentialsFromConfig !== false;
@@ -103,6 +116,12 @@ class PecronACPlatform {
     this._timers = [];
     this._rescanAt = 0;
     this._busy = false;
+    this._lastWrite = null;          // { value, at } — most recent successful AC write
+    this._writeDisagreements = 0;    // contradicting read-backs observed since that write
+    this._readbackUntrusted = false; // firmware persistently disagrees with writes
+    this._lastCloudChangeAt = 0;     // last time an observed value actually changed
+    this._lastBatteryPct = null;
+    this._cloudTimer = null;
 
     const onReady = () => {
       this._start().catch((err) => {
@@ -427,8 +446,10 @@ class PecronACPlatform {
   async _handleSetAC(value, callback) {
     try {
       await this._setAC(Boolean(value));
-      // Optimistically mirror the new state in HomeKit immediately instead of
-      // waiting for the next poll — keeps the switch feeling instant.
+      // Remember what we just commanded so later read-backs are judged against it
+      // (grace window + distrust escalation), then mirror optimistically so the
+      // switch feels instant.
+      this._noteAcWrite(Boolean(value));
       this._applyState({ acOn: Boolean(value) });
       callback();
     } catch (err) {
@@ -515,10 +536,9 @@ class PecronACPlatform {
 
   _startPolling() {
     const localTimer = setInterval(() => this._localTick().catch(() => {}), this.pollIntervalMs);
-    const cloudTimer = setInterval(() => this._cloudTick().catch(() => {}), this.cloudPollIntervalMs);
     if (localTimer.unref) { localTimer.unref(); }
-    if (cloudTimer.unref) { cloudTimer.unref(); }
-    this._timers.push(localTimer, cloudTimer);
+    this._timers.push(localTimer);
+    this._cloudLoop();
     // First tick immediately.
     setImmediate(() => this._localTick().catch(() => {}));
   }
@@ -526,6 +546,8 @@ class PecronACPlatform {
   _stop() {
     this._stopped = true;
     for (const t of this._timers) clearInterval(t);
+    if (this._cloudTimer) clearTimeout(this._cloudTimer);
+    this._cloudTimer = null;
     this._timers = [];
     if (this.client) { this.client.close(); this.client = null; }
   }
@@ -656,16 +678,79 @@ class PecronACPlatform {
     })();
   }
 
+  /** Self-rescheduling cloud poll loop with adaptive burst cadence. */
+  _cloudLoop() {
+    if (this._stopped) return;
+    const delay = this._nextCloudDelayMs();
+    this._cloudTimer = setTimeout(() => {
+      Promise.resolve(this._cloudTick()).catch(() => {}).then(() => this._cloudLoop());
+    }, delay);
+    if (this._cloudTimer.unref) { this._cloudTimer.unref(); }
+  }
+
+  /** Fast cadence while state is actively changing, baseline cadence when quiet. */
+  _nextCloudDelayMs() {
+    const active = (Date.now() - this._lastCloudChangeAt) < this.cloudActiveWindowMs;
+    return active ? this.cloudFastPollMs : this.cloudPollIntervalMs;
+  }
+
+  /** Called whenever an observed value actually changes; opens the burst window. */
+  _noteActivity() {
+    this._lastCloudChangeAt = Date.now();
+  }
+
+  _noteAcWrite(value) {
+    this._lastWrite = { value, at: Date.now() };
+    this._writeDisagreements = 0;
+  }
+
+  /**
+   * Mirror a read-back AC value onto the HomeKit characteristic, applying the
+   * write-grace window: values contradicting our own recent successful write
+   * are ignored, and persistent contradiction escalates to distrust mode.
+   */
+  _mirrorAC(acOn) {
+    const w = this._lastWrite;
+    if (w && acOn !== w.value) {
+      if (!this._readbackUntrusted &&
+          (Date.now() - w.at) <= this.toggleGraceSeconds * 1000) {
+        this._writeDisagreements += 1;
+        this.log.debug(
+          `Pecron AC: read-back says AC ${acOn ? 'ON' : 'OFF'} but we just wrote ` +
+          `${w.value ? 'ON' : 'OFF'} — ignoring (${this._writeDisagreements}/` +
+          `${READBACK_DISTRUST_THRESHOLD}).`
+        );
+        if (this._writeDisagreements >= READBACK_DISTRUST_THRESHOLD) {
+          this._readbackUntrusted = true;
+          this.log.warn(
+            `Pecron AC: status read-backs keep contradicting our own successful writes ` +
+            '(firmware reports a bogus AC-switch state). The HomeKit switch will now follow ' +
+            'the plugin\'s own writes; physical button presses on the unit may not be mirrored ' +
+            'until Homebridge restarts.'
+          );
+        }
+        return;
+      }
+    }
+    const current = this.outletChar.value;
+    if (current !== acOn) {
+      this._noteActivity();
+      this.outletChar.updateValue(acOn, undefined, undefined);
+    }
+  }
+
   _applyState(state) {
     if (!this.outletChar) return;
     if (typeof state.acOn === 'boolean') {
-      const current = this.outletChar.value;
-      if (current !== state.acOn) {
-        this.outletChar.updateValue(state.acOn, undefined, undefined);
+      if (this._readbackUntrusted) {
+        this.log.debug('Pecron AC: ignoring read-back AC state (readback untrusted).');
+      } else {
+        this._mirrorAC(state.acOn);
       }
     }
     if (typeof state.batteryPercent === 'number' && Number.isFinite(state.batteryPercent)) {
       const pct = Math.round(Math.min(100, Math.max(0, state.batteryPercent)));
+      if (pct !== this._lastBatteryPct) { this._lastBatteryPct = pct; this._noteActivity(); }
       this.batteryChar.updateValue(pct, undefined, undefined);
       this.lowBatteryChar.updateValue(pct < LOW_BATTERY_THRESHOLD ? 1 : 0, undefined, undefined);
     }
