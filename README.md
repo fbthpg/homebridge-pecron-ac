@@ -66,7 +66,7 @@ Add a platform block to your Homebridge config (the UI form is generated from `c
 }
 ```
 
-On first run the password is encrypted with **AES-256-GCM** into `~/.homebridge/pecron-credentials.enc` and then removed from your config — the vault keeps working. The shipped `.gitignore` already excludes all credential and runtime files — keep it that way so secrets never get committed.
+On first run the password is encrypted with **AES-256-GCM** into `~/.homebridge/pecron-credentials.enc` and then removed from your config — the vault keeps working.
 
 ### Options
 
