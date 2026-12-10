@@ -85,9 +85,7 @@ On first run the password is encrypted with **AES-256-GCM** into `~/.homebridge/
 
 ## Credential security & management
 
-The password and auth key live in `~/.homebridge/pecron-credentials.enc`, encrypted with **AES-256-GCM**; the key is derived with **scrypt** from a machine-bound secret (`/etc/machine-id` on Linux / Raspberry Pi). The file is written mode `0600`. The store is bound to the machine it was created on — copying it to another host fails to decrypt (delete it there and re-run setup).
-
-"Quantum-ready", honestly: for data *at rest* AES-256 is considered quantum-resistant in practice — Grover's algorithm gives only a quadratic speedup against key search (~128 effective bits) and there is no known quantum attack on GCM. NIST's post-quantum standards target *asymmetric* crypto/key exchange, which a password file doesn't use. This store uses strong symmetric crypto rather than experimental PQC algorithms, deliberately.
+The password and auth key live in `~/.homebridge/pecron-credentials.enc`, encrypted with **AES-256-GCM**; the key is derived with **scrypt** from a machine-bound secret (`/etc/machine-id` on Linux / Raspberry Pi). The file is written mode `0600`. The store is bound to the machine it was created on — copying it to another host fails to decrypt (delete it there and re-run setup). This store uses strong symmetric crypto rather than experimental PQC algorithms, deliberately.
 
 Managing credentials from the Homebridge UI:
 
