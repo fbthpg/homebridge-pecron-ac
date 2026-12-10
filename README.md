@@ -4,6 +4,8 @@ A [Homebridge](https://homebridge.io) plugin exposing the **AC output of your Pe
 
 This plugin is fully self-contained — you provide your Pecron username and password once; everything else (LAN client, encrypted credential vault, auto-discovery, cloud fallback) is built in. No external services, no data pipeline to assemble. The whole thing runs as its own child bridge, so it stays isolated from your other plugins.
 
+Please note: I will not be creating or deploying any version of a DC output enabler.  Providing the wrong DC voltage to equipment can cause the release the magic blue smoke. 
+
 What appears in Home:
 
 - An **Outlet** switch that toggles the AC output — mirrored optimistically, so flips feel instant in HomeKit; the physical button on the unit is picked up too
