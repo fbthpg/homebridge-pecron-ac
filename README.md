@@ -58,7 +58,7 @@ Add a platform block to your Homebridge config (the UI form is generated from `c
       "name": "Pecron",              // display name for the child bridge
       "platform": "PecronAC",
       "email": "you@example.com",    // your Pecron account email — removed from config after first run
-      "password": "your-password",   // encrypted to pecron-credentials.enc on first run; you may remove it afterwards
+      "password": "your-password",   // encrypted to pecron-credentials.enc on first run; you should remove it afterwards
       "region": "US",                // US | EU | CN — where your account was created
       "model": "F5000LFP"            // used to match your device on the account
     }
