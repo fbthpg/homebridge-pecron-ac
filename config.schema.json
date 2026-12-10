@@ -1,0 +1,105 @@
+{
+  "pluginAlias": "PecronAC",
+  "pluginType": "platform",
+  "singular": true,
+  "strictValidation": false,
+  "schema": {
+    "type": "object",
+    "required": [],
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "title": "Name",
+        "type": "string",
+        "default": "Pecron",
+        "description": "Display name for the platform in Homebridge."
+      },
+      "email": {
+        "title": "Pecron app email",
+        "type": "string",
+        "format": "email",
+        "description": "Email used in the official Pecron app. Required on first run only; afterwards credentials live in the encrypted credential file and this can be removed."
+      },
+      "password": {
+        "title": "Pecron app password",
+        "type": "string",
+        "format": "password",
+        "description": "Password used in the official Pecron app. Required on first run only, then stored encrypted (AES-256-GCM, machine-bound). Google/Apple sign-in accounts need a password set in the Pecron app first."
+      },
+      "region": {
+        "title": "Cloud region",
+        "type": "string",
+        "default": "US",
+        "enum": ["US", "EU", "CN"],
+        "description": "Pecron cloud region for first-time setup (US defaults to iot-api.landecia.com)."
+      },
+      "model": {
+        "title": "Model",
+        "type": "string",
+        "default": "F5000LFP",
+        "description": "Power station model, used to match the right device on your account (e.g. F5000LFP, E3600LFP)."
+      },
+      "ip": {
+        "title": "Device IP (LAN)",
+        "type": "string",
+        "default": "",
+        "description": "Optional. Leave empty for automatic LAN discovery ( scans your /24 for TCP port 6607 ). Set a static IP or DHCP reservation here to skip discovery."
+      },
+      "pollIntervalSeconds": {
+        "title": "Local poll interval (seconds)",
+        "type": "number",
+        "default": 15,
+        "minimum": 3,
+        "description": "How often the plugin reads state from the device over the local network."
+      },
+      "cloudPollIntervalSeconds": {
+        "title": "Cloud poll interval (seconds)",
+        "type": "number",
+        "default": 600,
+        "minimum": 65,
+        "description": "Used whenever status/control goes through the Pecron cloud (always on F5000LFP; otherwise when LAN reads fail). Default 600s = 10 minutes (~144 polls/day, comfortably under Pecron's ~1280/day limit). Toggling the switch costs one write plus one quick verification read, regardless of this setting."
+      },
+      "removeCredentialsFromConfig": {
+        "title": "Remove email/password from config after first run",
+        "type": "boolean",
+        "default": true,
+        "description": "Once login succeeds and credentials are stored in the encrypted credential file, the plugin deletes them from this Homebridge config automatically (a backup is kept as config.json.pecron-backup). Disable only if you want the plaintext copy to remain."
+      },
+      "resetStoredCredentials": {
+        "title": "Reset stored credentials (check once, save, then restart)",
+        "type": "boolean",
+        "default": false,
+        "description": "Clears the encrypted credential file on next start so first-time setup runs again. To re-login with a different account, enter the new email/password here and check this box in the same save; the plugin clears the old credentials, bootstraps the new ones, then unticks the box itself."
+      },
+      "credentialStatus": {
+        "title": "Stored credential status (managed by the plugin)",
+        "type": "string",
+        "default": "",
+        "description": "Read-only status written by the plugin: whether credentials/auth key are stored and where. Editing this field has no effect."
+      },
+      "cloudFallback": {
+        "title": "Enable cloud fallback",
+        "type": "boolean",
+        "default": true,
+        "description": "If local LAN control fails repeatedly, fall back to the Pecron cloud API for state and commands. Normal operation stays fully local."
+      },
+      "accessoryName": {
+        "title": "Accessory name",
+        "type": "string",
+        "default": "",
+        "description": "Optional override for the HomeKit accessory name."
+      },
+      "_bridge": {
+        "title": "Child bridge",
+        "type": "object",
+        "description": "Homebridge-managed child bridge settings. Leave empty to run on the main bridge, or use 'Child Bridge Config' in the Homebridge UI / add a _bridge block to run this platform in its own isolated child-bridge process.",
+        "properties": {
+          "username": { "title": "Bridge username", "type": "string" },
+          "port": { "title": "Bridge port", "type": "number" },
+          "name": { "title": "Bridge name", "type": "string" },
+          "pin": { "title": "Bridge PIN", "type": "string" }
+        }
+      }
+    }
+  }
+}
